@@ -1,0 +1,56 @@
+{
+  "name": "mcp-telegram-local",
+  "version": "1.0.1",
+  "description": "Local (unpublished) MCP server that connects Claude to your personal Telegram account via MTProto (gramjs). Run via `node dist/index.js`, not npx.",
+  "type": "module",
+  "bin": {
+    "mcp-telegram-local": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run build",
+    "start": "npm run build && node dist/index.js ui",
+    "ui": "npm run start",
+    "quick_start": "npm run build && node dist/index.js quick_start",
+    "auth": "npm run build && node dist/index.js auth",
+    "add_mcp": "npm run build && node dist/index.js add_mcp",
+    "logout": "node dist/index.js logout",
+    "delete_key": "node dist/index.js delete_key",
+    "status": "node dist/index.js status"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "telegram",
+    "mtproto",
+    "gramjs",
+    "claude",
+    "claude-code",
+    "ai"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@inquirer/prompts": "^8.5.2",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "big-integer": "^1.6.52",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "telegram": "^2.26.22",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/qrcode-terminal": "^0.12.2",
+    "typescript": "^5.7.0"
+  }
+}

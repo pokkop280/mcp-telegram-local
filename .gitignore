@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.claude/
+
+# Never commit local Telegram secrets / sessions
+.mcp-telegram/
+session.json
+config.json
