@@ -19,7 +19,7 @@ import {
   silentLogger,
   type SerializedUser,
 } from "./client.js";
-import { runClaudeAdd, claudeConfigSnippet } from "./claude.js";
+import { addClient, claudeConfigSnippet, inspectClient } from "./clients.js";
 import { printMtprotoNote } from "./notice.js";
 import { PAGE_HTML } from "./web-page.js";
 
@@ -253,18 +253,13 @@ function sendJson(res: http.ServerResponse, obj: unknown, code = 200): void {
   res.end(JSON.stringify(obj));
 }
 
-function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
-  return new Promise((resolve) => {
-    let data = "";
-    req.on("data", (c) => (data += c));
-    req.on("end", () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch {
-        resolve({});
-      }
-    });
-  });
+async function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  let data = "";
+  for await (const chunk of req) {
+    data += chunk;
+    if (data.length > 4096) throw new Error("Слишком большой запрос.");
+  }
+  return data ? JSON.parse(data) : {};
 }
 
 async function statusPayload() {
@@ -286,7 +281,9 @@ async function statusPayload() {
 function openBrowser(url: string): void {
   try {
     if (process.platform === "win32") {
-      spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
+      const opener = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], { detached: true, stdio: "ignore", windowsHide: true });
+      opener.on("error", () => {});
+      opener.unref();
     } else if (process.platform === "darwin") {
       spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
     } else {
@@ -321,11 +318,21 @@ export async function startWebUi(opts: { port?: number; open?: boolean } = {}): 
 
   const server = http.createServer(async (req, res) => {
     try {
-      const path = new URL(req.url ?? "/", "http://localhost").pathname;
+      const host = req.headers.host;
+      const port = req.socket.localPort;
+      if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return sendJson(res, { error: "Недопустимый адрес." }, 403);
+      const origin = `http://${host}`;
+      const path = new URL(req.url ?? "/", origin).pathname;
       const m = req.method ?? "GET";
+      if (m === "POST" && (req.headers.origin !== origin || !req.headers["content-type"]?.startsWith("application/json"))) {
+        return sendJson(res, { error: "Открой локальную панель Telegram." }, 403);
+      }
 
       if (m === "GET" && path === "/") {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+        });
         return res.end(PAGE_HTML);
       }
       if (m === "GET" && path === "/api/status") return sendJson(res, await statusPayload());
@@ -350,18 +357,18 @@ export async function startWebUi(opts: { port?: number; open?: boolean } = {}): 
         const cfg = getConfig();
         if (!cfg) return sendJson(res, { step: "error", error: "Set API credentials first." });
         void login?.dispose();
-        login = new LoginController(cfg);
-        await login.startQr();
-        return sendJson(res, login.state());
+        const current = login = new LoginController(cfg);
+        await current.startQr();
+        return sendJson(res, current.state());
       }
       if (m === "POST" && path === "/api/login/phone") {
         const cfg = getConfig();
         if (!cfg) return sendJson(res, { step: "error", error: "Set API credentials first." });
         const b = await readBody(req);
         void login?.dispose();
-        login = new LoginController(cfg);
-        await login.startPhone(String(b.phone ?? "").trim());
-        return sendJson(res, login.state());
+        const current = login = new LoginController(cfg);
+        await current.startPhone(String(b.phone ?? "").trim());
+        return sendJson(res, current.state());
       }
       if (m === "POST" && path === "/api/login/code") {
         if (!login) return sendJson(res, { step: "error", error: "Session expired — start again." });
@@ -380,7 +387,10 @@ export async function startWebUi(opts: { port?: number; open?: boolean } = {}): 
       if (m === "GET" && path === "/api/claude/snippet") {
         return sendJson(res, { snippet: JSON.stringify(claudeConfigSnippet(), null, 2) });
       }
-      if (m === "POST" && path === "/api/claude") return sendJson(res, runClaudeAdd());
+      const client = path === "/api/clients/codex" ? "codex" :
+        path === "/api/clients/claude" || path === "/api/claude" ? "claude" : null;
+      if (client && m === "GET") return sendJson(res, await inspectClient(client));
+      if (client && m === "POST") return sendJson(res, await addClient(client));
 
       if (m === "POST" && path === "/api/logout") {
         await logoutAndClear(getConfig());

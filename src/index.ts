@@ -6,7 +6,7 @@ import { authorize, ensureConfig } from "./auth.js";
 import { registerTools } from "./tools.js";
 import { registerResources } from "./resources.js";
 import { TelegramManager, logoutAndClear } from "./client.js";
-import { addToClaude, claudeConfigSnippet } from "./claude.js";
+import { addClient, claudeConfigSnippet, clientCommand, type ClientName } from "./clients.js";
 import { startWebUi } from "./web.js";
 import { printMtprotoNote } from "./notice.js";
 import {
@@ -17,26 +17,33 @@ import {
   PATHS,
 } from "./storage.js";
 
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 
 /** The JSON snippet a user pastes into their Claude Code MCP config. */
 function printClaudeConfig(): void {
   console.log("\nAdd this to your Claude Code MCP config:\n");
   console.log(JSON.stringify(claudeConfigSnippet(), null, 2));
-  console.log("\n…or just run:\n  claude mcp add --scope user telegram -- npx mcp-telegram-local serve\n");
+  console.log(`\nTerminal commands:\n  ${clientCommand("claude")}\n  ${clientCommand("codex")}\n`);
+}
+
+async function configureClient(client: ClientName): Promise<boolean> {
+  const result = await addClient(client);
+  console.log(result.message);
+  if (!result.ok) console.log(clientCommand(client));
+  return result.ok;
 }
 
 function printHelp(): void {
-  const npx = "npx mcp-telegram-local";
-  console.log(`mcp-telegram-local v${VERSION} — connect Claude to your personal Telegram account
+  const npx = "node dist/index.js";
+  console.log(`mcp-telegram-local v${VERSION} — use Telegram in Codex and Claude Code
   Uses MTProto (gramjs) — the same protocol as official Telegram apps.
   All data stays local: ~/.mcp-telegram/ — nothing is sent outside Telegram's servers.
 
 Commands:
-  ${npx} ui           Open the web control panel ⭐ (sign in, connect to Claude, manage keys)
+  ${npx} ui           Open the setup panel for Codex and Claude Code
   ${npx} auth         Log in via terminal (phone or QR) + auto-add to Claude Code
   ${npx} status       Check whether a valid session exists
-  ${npx} add_mcp      Register this server in Claude Code (no re-login needed)
+  ${npx} add_mcp codex|claude  Register the server (defaults to Claude Code)
   ${npx} logout       Sign out of Telegram and delete saved session
   ${npx} delete_key   Delete api_id / api_hash and sign out (full reset)
   ${npx} config       Print the Claude Code config JSON snippet
@@ -47,7 +54,7 @@ Getting started:
   1. Run:  ${npx} ui
   2. Enter your api_id / api_hash from https://my.telegram.org
   3. Log in via QR code or phone number
-  4. Click "Add to Claude Code" in the panel
+  4. Connect your client in the panel
 
 Files (local only, never uploaded except to Telegram):
   ${PATHS.config}
@@ -61,7 +68,7 @@ async function runServer(): Promise<void> {
   // (gramjs, etc.) to stderr so it can't corrupt the protocol stream.
   console.log = (...args: unknown[]) => console.error(...args);
 
-  const authHint = `Run:  npx mcp-telegram-local auth`;
+  const authHint = "Open the local setup panel: node dist/index.js ui";
   const config = getConfig();
   if (!config) {
     console.error(`mcp-telegram: no API credentials found. ${authHint}`);
@@ -124,11 +131,7 @@ async function interactiveSetup(): Promise<void> {
   }
 
   // Register with Claude Code automatically (idempotent).
-  addToClaude();
-  console.log(
-    "\nYou're all set. Restart Claude Code and type /mcp to confirm the\n" +
-      '"telegram" server is connected, then just ask Claude about your chats.'
-  );
+  await configureClient("claude");
 }
 
 async function printStatus(): Promise<void> {
@@ -164,7 +167,7 @@ async function main(): Promise<void> {
     case "ui":
     case "panel":
     case "setup":
-      await startWebUi();
+      await startWebUi({ open: process.argv[3] !== "--no-open" });
       return;
 
     case "quick_start":
@@ -176,15 +179,18 @@ async function main(): Promise<void> {
     case "auth":
     case "login":
       await authorize();
-      addToClaude(); // auto-register in Claude Code after a successful login
+      await configureClient("claude");
       return;
 
     case "add_mcp":
-    case "add":
+    case "add": {
       printMtprotoNote();
       console.log();
-      addToClaude();
+      const client = process.argv[3] ?? "claude";
+      if (client !== "claude" && client !== "codex") throw new Error("Client must be codex or claude.");
+      if (!(await configureClient(client))) process.exitCode = 1;
       return;
+    }
 
     case "logout":
       printMtprotoNote();

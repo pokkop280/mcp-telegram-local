@@ -1,27 +1,29 @@
 # mcp-telegram-local
 
-A **local MCP (Model Context Protocol) server** that connects [Claude](https://claude.ai) to your **personal Telegram account** using MTProto — the same encrypted protocol used by Telegram's own apps.
+A **local MCP (Model Context Protocol) server** for using your personal Telegram account in **Codex** and **Claude Code** over MTProto.
 
-Claude gets 11 tools and 4 resources to read messages, search chats, send replies, forward files, and more — all through your real Telegram account, not a bot.
+The server provides 11 tools and 4 resources for reading messages, searching chats, sending replies, and forwarding files from your Telegram account.
 
 ```bash
-npx mcp-telegram-local
+npm ci
+npm run build
+node dist/index.js ui
 ```
 
 ---
 
 ## What makes this different
 
-Most Telegram integrations use the Bot API, which requires a separate bot account and can't access your personal chats. This server uses **MTProto** (via [gramjs](https://github.com/gram-js/gramjs)) to log in as **you** — the same way the official Telegram desktop app works. Claude sees exactly what you see: all your chats, groups, channels, contacts, and message history.
+The server signs in to your Telegram account with [GramJS](https://github.com/gram-js/gramjs) and can access chats, groups, channels, contacts, and message history available to that account.
 
 ---
 
 ## Privacy & security
 
 - **MTProto encryption.** All traffic between your computer and Telegram's servers is encrypted using MTProto — Telegram's own protocol. From Telegram's perspective, this is just another device you're logged into.
-- **100% local.** Your `api_id`, `api_hash`, and session file live only on your computer at `~/.mcp-telegram/` with `600` permissions (owner read/write only). Nothing is sent to Anthropic, npm, or any third party — only to Telegram's own servers.
-- **Claude runs it locally.** When Claude Code uses this server, it spawns `npx mcp-telegram-local serve` as a local process on your machine. The MCP communication happens over stdio — no network port is opened, no data leaves your computer.
-- **Session = login.** The saved session is equivalent to a logged-in Telegram session. Keep `~/.mcp-telegram/session.json` private. To revoke it, run `npx mcp-telegram-local logout` — this signs the session out on Telegram's side and deletes the local file.
+- **Local credentials.** Your `api_id`, `api_hash`, and session file are stored in `~/.mcp-telegram/`. The selected AI client receives the results of the MCP tools it calls.
+- **Local process.** Codex and Claude Code start `node dist/index.js serve` on your computer and communicate with the server over stdio.
+- **Session access.** Keep `~/.mcp-telegram/session.json` private. To sign out and remove the saved session, use Account settings in the panel or run `node dist/index.js logout`.
 
 ---
 
@@ -38,23 +40,22 @@ Most Telegram integrations use the Bot API, which requires a separate bot accoun
 ### Option A — Web panel (recommended)
 
 ```bash
-npx mcp-telegram-local ui
+node dist/index.js ui
 ```
 
 This opens a local web page at `http://127.0.0.1:8765` (only accessible from your computer). From there you can:
 
 1. Enter your `api_id` and `api_hash`
 2. Log in via **QR code** (scan with your phone) or **phone number** (code sent via SMS or Telegram)
-3. Handle **2FA password** if you have one enabled (wrong password can be re-entered, up to 3 attempts)
-4. Click **"Add to Claude Code"** to register the server automatically
-5. See example prompts you can use with Claude right away
+3. Enter your **2FA password** if Telegram asks for it.
+4. Choose **Codex** or **Claude Code**. Register the server from its card or copy the terminal command under that card.
 
-After adding to Claude Code, restart Claude Code and type `/mcp` — you should see `telegram` listed as a connected server.
+Restart the client you configured. Check for `telegram` in the Codex MCP server list or in Claude Code's `/mcp` menu.
 
 ### Option B — Terminal login
 
 ```bash
-npx mcp-telegram-local auth
+node dist/index.js auth
 ```
 
 Walks you through login interactively in the terminal (phone number or QR code printed as ASCII art), then automatically registers the server in Claude Code.
@@ -77,23 +78,23 @@ Paste them into the web panel or terminal when prompted. They're saved to `~/.mc
 ## All commands
 
 ```bash
-npx mcp-telegram-local              # Show this command list
-npx mcp-telegram-local ui           # ⭐ Open the web control panel
-npx mcp-telegram-local auth         # Log in via terminal + auto-add to Claude Code
-npx mcp-telegram-local status       # Check if your session is valid
-npx mcp-telegram-local add_mcp      # Register server in Claude Code (no re-login)
-npx mcp-telegram-local logout       # Sign out of Telegram + delete local session
-npx mcp-telegram-local delete_key   # Delete api_id/api_hash + sign out (full reset)
-npx mcp-telegram-local config       # Print the Claude Code config JSON snippet
-npx mcp-telegram-local serve        # Force MCP server mode on stdio (used by Claude)
-npx mcp-telegram-local help         # Show help
+node dist/index.js ui              # Open the setup panel
+node dist/index.js auth            # Log in via terminal and register in Claude Code
+node dist/index.js status          # Check the session
+node dist/index.js add_mcp codex   # Register in Codex
+node dist/index.js add_mcp claude  # Register in Claude Code
+node dist/index.js logout          # Sign out and remove the saved session
+node dist/index.js delete_key      # Sign out and remove the API keys
+node dist/index.js config          # Print configuration and client commands
+node dist/index.js serve           # Start the MCP server over stdio
+node dist/index.js help            # Show help
 ```
 
 ---
 
-## How Claude Code uses this server
+## How the clients use this server
 
-Once registered, Claude Code automatically starts `npx mcp-telegram-local serve` as a background process whenever it needs Telegram access. The server communicates over **stdio** (standard input/output) using the MCP protocol — no web server, no open ports, no background daemon to manage. It starts on demand and exits when Claude is done.
+Once registered, the client launches `node dist/index.js serve` when it needs Telegram. The local web panel is a separate process for setup.
 
 The config Claude Code stores looks like this:
 
@@ -101,22 +102,18 @@ The config Claude Code stores looks like this:
 {
   "mcpServers": {
     "telegram": {
-      "command": "npx",
-      "args": ["mcp-telegram-local", "serve"]
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/mcp-telegram-local/dist/index.js", "serve"]
     }
   }
 }
 ```
 
-You can also add it manually by running:
-
-```bash
-claude mcp add --scope user telegram -- npx mcp-telegram-local serve
-```
+Run `node dist/index.js config` to generate commands and configuration with the paths on your machine.
 
 ---
 
-## MCP tools available to Claude
+## MCP tools
 
 | Tool | Parameters | What it does |
 |---|---|---|
@@ -134,7 +131,7 @@ claude mcp add --scope user telegram -- npx mcp-telegram-local serve
 
 > `chat_id` accepts a numeric ID, `@username`, or a `t.me/...` link.
 
-## MCP resources available to Claude
+## MCP resources
 
 | URI | Description |
 |---|---|
@@ -145,7 +142,7 @@ claude mcp add --scope user telegram -- npx mcp-telegram-local serve
 
 ---
 
-## What you can ask Claude
+## Example requests
 
 Once connected, just describe what you want in plain English:
 
@@ -173,14 +170,14 @@ All data is stored locally with restrictive file permissions:
 
 To fully reset everything:
 ```bash
-npx mcp-telegram-local delete_key
+node dist/index.js delete_key
 ```
 
 This revokes the session on Telegram's servers, deletes `session.json`, and deletes `config.json`. You'll start fresh next time.
 
 To only sign out (keep api credentials):
 ```bash
-npx mcp-telegram-local logout
+node dist/index.js logout
 ```
 
 After logout, go to **Telegram → Settings → Devices** if you want to confirm the session was removed there too.
@@ -189,7 +186,7 @@ After logout, go to **Telegram → Settings → Devices** if you want to confirm
 
 ## Error handling
 
-- **Expired session.** If your session expires (e.g. you signed out from another device), tools return a friendly error with instructions to run `npx mcp-telegram-local auth` again.
+- **Expired session.** Open the web panel or run `node dist/index.js auth` to sign in again.
 - **FLOOD_WAIT.** Telegram rate-limits heavy requests. Short waits are handled automatically by gramjs; longer waits (up to 5 minutes) are retried automatically by a built-in wrapper.
 - **Wrong 2FA password.** The web panel lets you re-enter your 2FA password up to 3 times before giving up. The terminal login does the same.
 

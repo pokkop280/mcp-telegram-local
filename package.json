@@ -1,7 +1,7 @@
 {
   "name": "mcp-telegram-local",
-  "version": "1.0.1",
-  "description": "Local (unpublished) MCP server that connects Claude to your personal Telegram account via MTProto (gramjs). Run via `node dist/index.js`, not npx.",
+  "version": "1.1.0",
+  "description": "Local MCP server for using your Telegram account in Codex and Claude Code via MTProto (gramjs).",
   "type": "module",
   "bin": {
     "mcp-telegram-local": "dist/index.js"
